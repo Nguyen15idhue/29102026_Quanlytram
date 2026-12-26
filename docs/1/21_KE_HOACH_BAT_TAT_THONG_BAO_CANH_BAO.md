@@ -237,7 +237,7 @@ UPDATE alerts
 | B4 | P21-3: API lọc alerts/quality/ops + API alert-prefs + unit test | DONE — server build PASS, 55 file/271 test PASS |
 | B5 | P21-4: frontend dialog/hook/Alerts/Dashboard + tsc/build | DONE — tsc + vite build PASS |
 | B6 | P21-5: Playwright + full gate local, rà lỗi BE/FE, docs OPS/SESSION/TASKS | DONE — spec mới PASS; server 55 file/271 test, FE tsc/build, Go PASS; 4 fail Playwright cũ ngoài phạm vi |
-| B7 | P21-6: deploy VPS (backup, migrate, build, up, smoke; không đụng Caddyfile) + docs kết quả | Chưa |
+| B7 | P21-6: deploy VPS (backup, migrate, build, up, smoke; không đụng Caddyfile) + docs kết quả | DONE — prod HEAD 5266d0c, admin 50, smoke PASS, Caddyfile giữ nguyên |
 
 ### Nhật ký kết quả
 
@@ -295,6 +295,28 @@ UPDATE alerts
     frontend `tsc --noEmit` + `vite build` PASS; `go test ./...` PASS (không
     sửa Go); migration local 049/050 PASS.
   - Cập nhật `docs/OPS.md` mục 12, `SESSION.md`, `TASKS.md`.
+- **B7 (P21-6)** — Deploy production `rtktk.online` (VPS `43.240.117.54`):
+  - Backup trước deploy: `/opt/cors/backups/cors-prod-20261226-133953.sql.gz`
+    (sha256 `6ac56860…6ae653ea0`, `BACKUP_OK`).
+  - `git fetch/pull --ff-only origin main`: VPS `5a01ce6` → `5266d0c` (24 file),
+    giữ nguyên `Caddyfile` dirty + `Caddyfile.bak-surf` (không dùng `update.sh`
+    để tránh dừng vì dirty).
+  - Build `migrate`, `server`, `web-prod`; chạy migrate: admin 049 + 050 applied
+    → schema admin **50**, runtime **11**; `web_user_alert_prefs` tồn tại,
+    `prefs_rows = 0` (mặc định critical-only).
+  - `up -d --remove-orphans`: chỉ recreate `migrate`, `server`, `web-prod`;
+    `caddy`, `gnss`, `mysql` giữ nguyên uptime.
+  - DB trước migrate: 27.168 alert (toàn bộ `level=minor`, `event_type=system`,
+    `status=open`). Sau migrate + server mới: **27.174** (không mất dòng; 4
+    critical + 27.170 major; `relay` 27.166 / `system` 8; +6 alert mới do nguồn
+    chạy tiếp tục sinh sau migrate).
+  - Smoke: server `/health` 200 schema 50 db ok; Go `/health` 200 schema 11
+    relayDegraded=false; public `/` 200, `/guide/` 200; `/api/alert-prefs` và
+    `/api/alerts` chưa đăng nhập 401; bundle mới có chuỗi “Tùy chọn thông báo”,
+    “Mặc định (chỉ Critical)”, “Bật thông báo”; log server/web 5 phút sau
+    deploy không có error/fatal; tất cả container healthy.
+  - Rollback code: `git checkout 5a01ce6` + build/up thủ công tương tự (migration
+    049/050 additive/backfill tương thích ngược; restore backup nếu cần).
 
 ## 6. Checklist kiểm thử
 

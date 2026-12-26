@@ -2315,4 +2315,22 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
     4 fail cũ ngoài phạm vi (p1-mountpoint, p1-ntrip-acl, p1-station-fix,
     timeline), `p1-rbac` PASS khi chạy riêng.
 - Cập nhật: `docs/OPS.md` mục 12, `docs/1/21_...md`, `SESSION.md`, `TASKS.md`.
-- Deploy VPS: chưa thực hiện ở thời điểm ghi mục này.
+- Deploy VPS (2026-12-26):
+  - Backup `/opt/cors/backups/cors-prod-20261226-133953.sql.gz` (sha256
+    `6ac56860…6ae653ea0`, `BACKUP_OK`).
+  - Deploy thủ công theo duyệt để không đụng `Caddyfile` dirty +
+    `Caddyfile.bak-surf`: pull --ff-only `5a01ce6` → `5266d0c`; build
+    `migrate`, `server`, `web-prod`; migrate admin **049 + 050** applied
+    (schema admin **50**, runtime **11**); `up -d --remove-orphans` recreate chỉ
+    `migrate/server/web-prod`; `caddy`, `gnss`, `mysql` giữ nguyên.
+  - DB: trước 27.168 alert (toàn bộ minor/system, open) → sau 27.174 (không
+    mất dòng; 4 critical + 27.170 major; relay 27.166/system 8; +6 alert mới
+    do hệ thống chạy tiếp); `web_user_alert_prefs` = 0 dòng (mặc định).
+  - Smoke: `/health` 200 schema 50; Go `/health` schema 11
+    `relayDegraded=false`; `/` 200, `/guide/` 200; `/api/alert-prefs` và
+    `/api/alerts` unauth 401; bundle mới `/assets/index-WkbpQ5Nr.js` chứa
+    “Tùy chọn thông báo”/“Mặc định (chỉ Critical)”/“Bật thông báo”; log
+    server/web 5 phút không error; tất cả container healthy; `git status` VPS
+    vẫn chỉ `M Caddyfile` + `?? Caddyfile.bak-surf` như trước.
+  - Rollback code: `git checkout 5a01ce6` + build/up thủ công (migration 049/050
+    additive/backfill tương thích; restore backup nếu cần).

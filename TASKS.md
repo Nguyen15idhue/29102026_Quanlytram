@@ -827,4 +827,4 @@ account dùng chung. Không thay đổi kiến trúc Node/Go ownership.
 | P21-3 | API lọc `levels`/`eventGroups` alerts/quality/ops + `/api/alert-prefs` | DONE (server 55 file/271 test PASS; sửa alias `quality_alerts`) |
 | P21-4 | FE dialog toggle + hook preference server + Alerts/Dashboard | DONE (tsc + vite build PASS; default Critical, lưu server) |
 | P21-5 | Playwright + full gate + docs OPS/SESSION/TASKS | DONE (spec mới PASS; 15/15 liên quan; full 92/98, 4 fail cũ ngoài phạm vi; Go PASS) |
-| P21-6 | Deploy VPS (backup, migrate 049/050, build, up, smoke) | PENDING |
+| P21-6 | Deploy VPS (backup, migrate 049/050, build, up, smoke) | DONE (backup 20261226-133953; prod 5266d0c; schema admin 50/runtime 11; smoke 200; Caddyfile giữ nguyên) |
