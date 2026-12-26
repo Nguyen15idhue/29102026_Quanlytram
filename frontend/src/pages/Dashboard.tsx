@@ -4,6 +4,12 @@ import { AlertTriangle, ArrowUpRight, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { useRealtime } from '../realtime/RealtimeProvider';
+import {
+  groupsParam,
+  hasAnyNotifications,
+  levelsParam,
+  useAlertNotifyPrefs
+} from '../lib/alertNotifyPrefs';
 import { Button, PageHeader, StatusBadge } from '../components/ui';
 
 type HealthStatus = 'ok' | 'warn' | 'error' | 'unknown';
@@ -146,9 +152,18 @@ export function Dashboard() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const { connected, revoked } = useRealtime();
+  const notify = useAlertNotifyPrefs();
+  const notifyEnabled = notify.isLoading ? true : hasAnyNotifications(notify.prefs);
+  const notifyLevels = notifyEnabled ? levelsParam(notify.prefs.levels) : 'none';
+  const notifyGroups = notifyEnabled ? groupsParam(notify.prefs.groups) : 'none';
   const ops = useQuery({
-    queryKey: ['ops-dashboard', 60],
-    queryFn: () => apiFetch<OpsDashboard>('/api/ops/dashboard?window=60'),
+    queryKey: ['ops-dashboard', 60, notifyLevels, notifyGroups],
+    queryFn: () =>
+      apiFetch<OpsDashboard>(
+        `/api/ops/dashboard?window=60&levels=${encodeURIComponent(
+          notifyLevels
+        )}&eventGroups=${encodeURIComponent(notifyGroups)}`
+      ),
     refetchInterval: 30_000
   });
   const data = ops.data;
@@ -281,7 +296,7 @@ export function Dashboard() {
               <div>
                 <h2>Sự cố cần xử lý</h2>
                 <p className="muted">
-                  Critical/major trước · {data.incidents.length} mục hiển thị
+                  Theo tùy chọn thông báo · {data.incidents.length} mục hiển thị
                 </p>
               </div>
               {can('alerts', 'view') && (

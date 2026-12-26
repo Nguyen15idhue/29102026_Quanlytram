@@ -235,7 +235,7 @@ UPDATE alerts
 | B2 | P21-1: sửa `createAlertOnce`/`evaluateAlerts` + unit test | DONE — 5 test PASS, server build PASS |
 | B3 | P21-2: migration 049 + 050, test migrate local | DONE — migrate admin 50/runtime 11; idempotent; backfill test PASS |
 | B4 | P21-3: API lọc alerts/quality/ops + API alert-prefs + unit test | DONE — server build PASS, 55 file/271 test PASS |
-| B5 | P21-4: frontend dialog/hook/Alerts/Dashboard + tsc/build | Chưa |
+| B5 | P21-4: frontend dialog/hook/Alerts/Dashboard + tsc/build | DONE — tsc + vite build PASS |
 | B6 | P21-5: Playwright + full gate local, rà lỗi BE/FE, docs OPS/SESSION/TASKS | Chưa |
 | B7 | P21-6: deploy VPS (backup, migrate, build, up, smoke; không đụng Caddyfile) + docs kết quả | Chưa |
 
@@ -261,6 +261,14 @@ UPDATE alerts
   nguyên `incidentsCount`/`incidentsToday`/`summary.incidents` toàn bộ. Test
   mới `alertFilters.test.ts` (5) + `alertPrefs.test.ts` (5). `npm run build`
   PASS; toàn bộ 55 file/271 test PASS.
+- **B5 (P21-4)** — Thêm `frontend/src/lib/alertNotifyPrefs.ts` (GET/PUT
+  `/api/alert-prefs`, default critical-only, helper levels/groups/chip),
+  `AlertNotifyDialog.tsx`, `ToggleSwitch` trong `ui.tsx`, CSS token light/dark;
+  `Alerts.tsx` thêm chip “Đang nhận: Critical”, nút “Thông báo”, lọc
+  `levels`/`eventGroups`, empty state khi tắt hết, ghi chú lọc thủ công;
+  `Dashboard.tsx` truyền prefs vào `/api/ops/dashboard` giữ nguyên KPI. Lưu
+  server theo tài khoản, không dùng localStorage. `npx tsc --noEmit` + `npm
+  run build` PASS.
 
 ## 6. Checklist kiểm thử
 

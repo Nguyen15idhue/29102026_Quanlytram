@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Bell } from 'lucide-react';
+import { Check, Bell, SlidersHorizontal } from 'lucide-react';
 import { apiFetch, ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { useRealtime } from '../realtime/RealtimeProvider';
 import { useListParams } from '../lib/useListParams';
+import { AlertNotifyDialog } from '../components/AlertNotifyDialog';
+import {
+  adminGroupsParam,
+  describeAlertNotifyPrefs,
+  hasAdminNotifications,
+  levelsParam,
+  useAlertNotifyPrefs,
+  type AlertNotifyPrefsInput
+} from '../lib/alertNotifyPrefs';
 import type { AlertItem } from '../types';
 import {
   BulkActionBar,
@@ -63,18 +72,63 @@ export function Alerts() {
     status !== 'open' ? status : ''
   ].filter(Boolean).length;
   const [selected, setSelected] = useState<Set<string | number>>(new Set());
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const {
+    prefs,
+    isLoading: prefsLoading,
+    isError: prefsError,
+    updatePrefs,
+    isSaving: prefsSaving
+  } = useAlertNotifyPrefs();
+  const manualFilter = Boolean(level || severity);
+  const adminNotifyEnabled = hasAdminNotifications(prefs);
+  const listEnabled = !prefsLoading && (manualFilter || adminNotifyEnabled);
+  const queryLevels = manualFilter ? '' : levelsParam(prefs.levels);
+  const queryGroups = manualFilter ? '' : adminGroupsParam(prefs.groups);
+  const summary = describeAlertNotifyPrefs(prefs);
+  const notifySummary = summary === 'Đã tắt tất cả' ? summary : `Đang nhận: ${summary}`;
 
   const list = useQuery({
-    queryKey: ['alerts', page, pageSize, q, status, severity, level, unread],
-    queryFn: () =>
-      apiFetch<AlertList>(
-        `/api/alerts?page=${page}&pageSize=${pageSize}&q=${encodeURIComponent(
-          q
-        )}&status=${encodeURIComponent(status)}&severity=${encodeURIComponent(
-          severity
-        )}&level=${encodeURIComponent(level)}&unread=${encodeURIComponent(unread)}`
-      )
+    queryKey: [
+      'alerts',
+      page,
+      pageSize,
+      q,
+      status,
+      severity,
+      level,
+      unread,
+      queryLevels,
+      queryGroups
+    ],
+    enabled: listEnabled,
+    queryFn: () => {
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+        q,
+        status,
+        severity,
+        level,
+        unread
+      });
+      if (!manualFilter) {
+        params.set('levels', queryLevels);
+        params.set('eventGroups', queryGroups);
+      }
+      return apiFetch<AlertList>(`/api/alerts?${params.toString()}`);
+    }
   });
+
+  async function savePrefs(input: AlertNotifyPrefsInput): Promise<void> {
+    try {
+      await updatePrefs(input);
+      push('Đã lưu tùy chọn thông báo', 'success');
+    } catch (err) {
+      push(err instanceof ApiClientError ? err.message : 'Lưu tùy chọn thông báo thất bại', 'error');
+      throw err;
+    }
+  }
 
   const openIds = (snapshot?.alerts ?? []).map((alert) => alert.id).join(',');
   useEffect(() => {
@@ -132,12 +186,25 @@ export function Alerts() {
       push(err instanceof ApiClientError ? err.message : 'Xác nhận thất bại', 'error')
   });
 
+  const listDisabled = !prefsLoading && !manualFilter && !adminNotifyEnabled;
+
   return (
     <section className="page">
       <PageHeader
         title="Cảnh báo"
         description="Cảnh báo vận hành từ relay/caster; xác nhận không tự tắt job."
-        actions={<Bell size={20} className="muted" aria-hidden="true" />}
+        actions={
+          <div className="toolbar notify-chip-row">
+            <StatusBadge
+              label={notifySummary}
+              kind={summary === 'Đã tắt tất cả' ? 'warn' : 'info'}
+            />
+            <Button variant="ghost" onClick={() => setNotifyOpen(true)}>
+              <SlidersHorizontal size={16} aria-hidden="true" /> Thông báo
+            </Button>
+            <Bell size={20} className="muted" aria-hidden="true" />
+          </div>
+        }
       />
 
       <div className="panel">
@@ -208,6 +275,32 @@ export function Alerts() {
             </Select>
           </Field>
         </TableToolbar>
+        {manualFilter && (
+          <p className="muted notify-manual-note" role="status">
+            Đang lọc thủ công ngoài tùy chọn thông báo.
+          </p>
+        )}
+        {prefsError && (
+          <p className="muted notify-manual-note" role="status">
+            Không tải được tùy chọn thông báo, đang dùng mặc định Critical.
+          </p>
+        )}
+        {listDisabled ? (
+          <div className="empty-state">
+            <strong>
+              {prefs.levels.length === 0
+                ? 'Đã tắt toàn bộ thông báo cảnh báo'
+                : 'Đã tắt thông báo Hệ thống và Relay'}
+            </strong>
+            <span className="muted">
+              Bật lại mức và nhóm sự kiện trong Tùy chọn thông báo để xem danh sách.
+            </span>
+            <Button variant="primary" size="sm" onClick={() => setNotifyOpen(true)}>
+              Mở tùy chọn thông báo
+            </Button>
+          </div>
+        ) : (
+          <>
         <BulkActionBar
           count={selected.size}
           onClear={() => setSelected(new Set())}
@@ -224,7 +317,7 @@ export function Alerts() {
           selectedKeys={selected}
           onSelectionChange={setSelected}
           selectionLabel={(alert) => `cảnh báo ${alert.title}`}
-          loading={list.isLoading}
+          loading={prefsLoading || list.isLoading}
           error={list.isError ? 'Không tải được cảnh báo.' : undefined}
           empty="Không có cảnh báo phù hợp."
           columns={[
@@ -322,7 +415,16 @@ export function Alerts() {
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
         />
+          </>
+        )}
       </div>
+      <AlertNotifyDialog
+        open={notifyOpen}
+        onOpenChange={setNotifyOpen}
+        prefs={prefs}
+        saving={prefsSaving}
+        onSave={savePrefs}
+      />
     </section>
   );
 }
