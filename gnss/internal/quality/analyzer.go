@@ -12,7 +12,13 @@ import (
 	"time"
 )
 
-const maxTargetBuffer = 128 * 1024
+const (
+	maxTargetBuffer = 128 * 1024
+	// Cột quality_samples.arp_delta_m là DECIMAL(8,3): tối đa 99999.999.
+	// Giá trị ARP delta vượt ngưỡng (do dị thường/coordinate lỗi) từng làm cả
+	// batch INSERT 60 s thất bại Error 1264; clamp để không mất mẫu.
+	maxStoredARPDeltaM = 99999.999
+)
 
 type Options struct {
 	QueueSize       int
@@ -22,6 +28,9 @@ type Options struct {
 	StatsInterval   time.Duration
 	EvalInterval    time.Duration
 	AlertWindows    int
+	// ResolveWindows là số cửa sổ OK liên tiếp cần trước khi đóng cảnh báo
+	// (mặc định = AlertWindows; production đặt 6 để giảm flapping).
+	ResolveWindows  int
 	GapThreshold    time.Duration
 	StaleAfter      time.Duration
 	ResetAfter      time.Duration
@@ -43,6 +52,7 @@ func DefaultOptions() Options {
 		StatsInterval:   10 * time.Second,
 		EvalInterval:    5 * time.Second,
 		AlertWindows:    3,
+		ResolveWindows:  3,
 		GapThreshold:    2 * time.Second,
 		StaleAfter:      5 * time.Second,
 		ResetAfter:      30 * time.Second,
@@ -75,6 +85,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.AlertWindows <= 0 {
 		o.AlertWindows = defaults.AlertWindows
+	}
+	if o.ResolveWindows <= 0 {
+		o.ResolveWindows = o.AlertWindows
 	}
 	if o.GapThreshold <= 0 {
 		o.GapThreshold = defaults.GapThreshold
@@ -389,6 +402,20 @@ func (a *Analyzer) sweepTargets(now time.Time) {
 	defer a.mu.Unlock()
 	for key, state := range a.targets {
 		if !state.lastFeedAt.IsZero() && now.Sub(state.lastFeedAt) > a.opts.TargetTTL {
+			// Plan 22: target hết TTL bị xoá khỏi RAM thì phải đóng các cảnh
+			// báo đang mở của nó; trước đây alert mở treo vĩnh viễn tới restart.
+			for code, alert := range state.alerts {
+				if !alert.open {
+					continue
+				}
+				alert.open = false
+				if a.openAlerts > 0 {
+					a.openAlerts--
+				}
+				if a.store != nil {
+					a.store.ResolveAlert(context.Background(), state.target, code, now)
+				}
+			}
 			delete(a.targets, key)
 		}
 	}
@@ -622,10 +649,10 @@ func (s *targetState) applyMessageAt(info messageInfo, frameBytes uint64, now ti
 	}
 	if info.HasARP {
 		if s.hasARP {
-			dx := float64(info.ARPX - s.arpX)
-			dy := float64(info.ARPY - s.arpY)
-			dz := float64(info.ARPZ - s.arpZ)
-			s.arpDeltaM = sqrt(dx*dx+dy*dy+dz*dz) / 1000.0
+			dx := float64(info.ARPX) - float64(s.arpX)
+			dy := float64(info.ARPY) - float64(s.arpY)
+			dz := float64(info.ARPZ) - float64(s.arpZ)
+			s.arpDeltaM = boundARPDeltaM(math.Sqrt(dx*dx+dy*dy+dz*dz) / 1000.0)
 			s.hasARPDelta = true
 		}
 		s.hasARP = true
@@ -636,6 +663,16 @@ func (s *targetState) applyMessageAt(info messageInfo, frameBytes uint64, now ti
 	if info.Antenna != "" {
 		s.antenna = info.Antenna
 	}
+}
+
+func boundARPDeltaM(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value > maxStoredARPDeltaM {
+		return maxStoredARPDeltaM
+	}
+	if value < 0 {
+		return 0
+	}
+	return value
 }
 
 func (s *targetState) averageCNR() float64 {
@@ -1193,7 +1230,7 @@ func (a *Analyzer) applyAlert(state *targetState, now time.Time, code, eventType
 		return
 	}
 	alert.okCount++
-	if alert.okCount >= a.opts.AlertWindows {
+	if alert.okCount >= a.opts.ResolveWindows {
 		alert.open = false
 		alert.okCount = 0
 		if a.openAlerts > 0 {
