@@ -161,6 +161,9 @@ function relayAlert(
     title: `Relay ${job.name} đang ${metric.state}`,
     message: `Relay job #${job.id} ở trạng thái ${metric.state}.${detail}`,
     dedupeKey: `relay:${job.id}:${metric.state}`,
-    ownerId: job.ownerId
+    ownerId: job.ownerId,
+    // Backoff thường kéo dài khi upstream lỗi; 30 phút tránh tạo lại cảnh báo
+    // trùng mỗi 5 phút (giảm alert storm, Plan 22).
+    cooldownMinutes: metric.state === 'backoff' ? 30 : 5
   });
 }
