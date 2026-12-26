@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { RowDataPacket } from 'mysql2/promise';
 import { adminPool, query, withTransaction } from '../db/pool';
 import { buildAlertImpacts } from '../lib/alertImpact';
+import { alertGroupSql, alertLevelSql, parseEventGroups, parseLevels } from '../lib/alertFilters';
 import { writeAudit } from '../lib/audit';
 import { emptyBulkResult, uniqueIds } from '../lib/bulk';
 import { asyncHandler, ApiError } from '../lib/http';
@@ -70,9 +71,21 @@ alertsRouter.get(
     const unread = String(req.query.unread || '').trim();
     const targetType = String(req.query.targetType || '').trim();
     const q = String(req.query.q || '').trim();
+    const levels = parseLevels(req.query.levels);
+    const eventGroups = parseEventGroups(req.query.eventGroups);
 
     const params: unknown[] = [...scope.params];
     let where = scope.sql;
+    const levelFilter = alertLevelSql(levels);
+    if (levelFilter) {
+      where += ` AND ${levelFilter.clause}`;
+      params.push(...levelFilter.params);
+    }
+    const groupFilter = alertGroupSql(eventGroups);
+    if (groupFilter) {
+      where += ` AND ${groupFilter.clause}`;
+      params.push(...groupFilter.params);
+    }
     if (status === 'open' || status === 'acked') {
       where += ' AND a.status = ?';
       params.push(status);

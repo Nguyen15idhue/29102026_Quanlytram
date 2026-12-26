@@ -3,6 +3,13 @@ import { RowDataPacket } from 'mysql2/promise';
 import { query as adminQuery } from '../db/pool';
 import { runtimeQuery } from '../db/runtimePool';
 import { buildAlertImpacts } from '../lib/alertImpact';
+import {
+  alertGroupForType,
+  incidentMatchesFilter,
+  parseEventGroups,
+  parseLevels,
+  type AlertGroup
+} from '../lib/alertFilters';
 import { asyncHandler } from '../lib/http';
 import { severityForLevel } from '../lib/quality';
 import { getSystemHealth } from '../lib/systemHealth';
@@ -48,6 +55,8 @@ opsRouter.get(
   '/dashboard',
   asyncHandler(async (req, res) => {
     const auth = req.auth!;
+    const levels = parseLevels(req.query.levels);
+    const eventGroups = parseEventGroups(req.query.eventGroups);
     const [ids, tenants, permissions, raw, openAlerts] = await Promise.all([
       subtreeIds(auth.id),
       tenantIds(auth.id),
@@ -132,7 +141,7 @@ opsRouter.get(
       }
     }
 
-    const incidents: any[] = snapshot.alerts.map((alert) => ({
+    const allIncidents: Array<any & { _group: AlertGroup }> = snapshot.alerts.map((alert) => ({
       source: 'admin',
       id: alert.id,
       severity: alert.severity,
@@ -144,10 +153,11 @@ opsRouter.get(
       message: alert.message,
       status: alert.status,
       createdAt: alert.createdAt,
-      lastSeen: alert.createdAt
+      lastSeen: alert.createdAt,
+      _group: alertGroupForType(alert.type)
     }));
     for (const row of qualityRows) {
-      incidents.push({
+      allIncidents.push({
         source: 'quality',
         id: Number(row.id),
         severity: severityForLevel(String(row.level)),
@@ -159,9 +169,18 @@ opsRouter.get(
         message: String(row.event_type ?? ''),
         status: 'open',
         createdAt: row.first_seen,
-        lastSeen: row.last_seen
+        lastSeen: row.last_seen,
+        _group: 'quality'
       });
     }
+    // Plan 21 D21-16: lọc danh sách incidents theo preference người dùng,
+    // nhưng KPI/counts/tổng hợp (incidentsCount, incidentsToday, summary) giữ
+    // nguyên toàn bộ dữ liệu để không che số liệu hệ thống.
+    const incidents = allIncidents
+      .filter((item) =>
+        incidentMatchesFilter({ group: item._group, level: item.level }, levels, eventGroups)
+      )
+      .map(({ _group, ...rest }) => rest);
 
     const impacts = await buildAlertImpacts(
       incidents.map((item) => ({
@@ -172,13 +191,16 @@ opsRouter.get(
       }))
     );
     const severityRank: Record<string, number> = { critical: 0, warning: 1, info: 2 };
-    incidents.sort((a, b) => {
-      const rank = (severityRank[a.severity] ?? 3) - (severityRank[b.severity] ?? 3);
-      if (rank !== 0) return rank;
-      return new Date(b.lastSeen ?? b.createdAt).getTime() - new Date(a.lastSeen ?? a.createdAt).getTime();
-    });
-    const incidentCounts = { total: incidents.length, critical: 0, warning: 0, info: 0 };
-    for (const item of incidents) {
+    const sortIncidents = (items: any[]) =>
+      items.sort((a, b) => {
+        const rank = (severityRank[a.severity] ?? 3) - (severityRank[b.severity] ?? 3);
+        if (rank !== 0) return rank;
+        return new Date(b.lastSeen ?? b.createdAt).getTime() - new Date(a.lastSeen ?? a.createdAt).getTime();
+      });
+    sortIncidents(allIncidents);
+    sortIncidents(incidents);
+    const incidentCounts = { total: allIncidents.length, critical: 0, warning: 0, info: 0 };
+    for (const item of allIncidents) {
       if (item.severity === 'critical') incidentCounts.critical += 1;
       else if (item.severity === 'warning') incidentCounts.warning += 1;
       else incidentCounts.info += 1;
@@ -317,7 +339,7 @@ opsRouter.get(
         onlineAccounts,
         openAlerts: snapshot.summary.openAlerts,
         qualityOpen,
-        incidents: incidents.length,
+        incidents: allIncidents.length,
         goAvailable: raw.goOk,
         casterAvailable: raw.casterOk
       },

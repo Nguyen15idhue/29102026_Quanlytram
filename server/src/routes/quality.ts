@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { RowDataPacket } from 'mysql2/promise';
 import { adminPool, query } from '../db/pool';
 import { runtimeQuery } from '../db/runtimePool';
+import { parseEventGroups, parseLevels, qualityAlertFilterSql } from '../lib/alertFilters';
 import { writeAudit } from '../lib/audit';
 import { csvBuffer } from '../lib/csv';
 import { asyncHandler, ApiError } from '../lib/http';
@@ -187,6 +188,8 @@ qualityRouter.get(
     const { pageSize, offset } = pageFrom(req);
     const status = String(req.query.status || 'open').trim();
     const level = String(req.query.level || req.query.severity || '').trim();
+    const levels = parseLevels(req.query.levels);
+    const eventGroups = parseEventGroups(req.query.eventGroups);
     const targetType = targetTypeFrom(req.query.targetType);
     const maps = await loadOwnerMaps();
     const ids = await scopeIdsFor(req);
@@ -200,6 +203,9 @@ qualityRouter.get(
       where.push('level = ?');
       params.push(level);
     }
+    const filterSql = qualityAlertFilterSql(levels, eventGroups);
+    where.push(...filterSql.clauses);
+    params.push(...filterSql.params);
     if (targetType) {
       where.push('target_type = ?');
       params.push(targetType);
