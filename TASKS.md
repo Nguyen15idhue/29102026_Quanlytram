@@ -828,3 +828,15 @@ account dùng chung. Không thay đổi kiến trúc Node/Go ownership.
 | P21-4 | FE dialog toggle + hook preference server + Alerts/Dashboard | DONE (tsc + vite build PASS; default Critical, lưu server) |
 | P21-5 | Playwright + full gate + docs OPS/SESSION/TASKS | DONE (spec mới PASS; 15/15 liên quan; full 92/98, 4 fail cũ ngoài phạm vi; Go PASS) |
 | P21-6 | Deploy VPS (backup, migrate 049/050, build, up, smoke) | DONE (backup 20261226-133953; prod 5266d0c; schema admin 50/runtime 11; smoke 200; Caddyfile giữ nguyên) |
+
+## Kế hoạch 22 — Sửa lỗi hệ thống sau rà soát (2026-12-26)
+
+| Bước | Tên | Trạng thái |
+|---|---|---|
+| P22-1 | Sửa OOM `corsd` (rò goroutine goroutine `ctx.Done()` mỗi phiên relay) | DONE (sessionDone + test 30 phiên; commit 5648fc5) |
+| P22-2 | Clamp `arp_delta_m` tránh lỗi 1264 mất batch | DONE (clamp 99999.999 + test; commit 9b4d640) |
+| P22-3 | Resolve alert treo khi target hết TTL + giảm alert flapping | DONE (sweep resolve + ResolveWindows=6 + test; commit bec0b70) |
+| P22-4 | Giảm relay/station churn + giảm alert backoff Node | DONE (retry luỹ tiến, `RELAY_RETRY_MAX_SEC=300`, cooldown 30 phút; go test PASS; commit 431d96d) |
+| P22-5 | Dọn Caddyfile drift + MySQL stats warning + UFW/SSH hardening | DONE (Caddy chỉ còn rtktk.online, `innodb_stats_auto_recalc=OFF`, UFW active, SSH tắt password; key login OK) |
+| P22-6 | Backup offsite | CHẤP NHẬN (nhà cung cấp VPS đã có backup hằng ngày) |
+| P22-7 | Deploy VPS + smoke + docs | DONE (prod 431d96d; backup 20261226-140146; server/gnss healthy; schema 50; RSS Go ~34 MB lúc khởi động; log sạch) |

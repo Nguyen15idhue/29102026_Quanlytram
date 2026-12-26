@@ -276,3 +276,35 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kiem-tra-hieu-nang.p
   sau deploy kiểm tra schema admin = 50, `/health` 200 và trang `/alerts` mặc
   định chỉ hiện Critical.
 
+## 13. Ổn định Go/Relay/Cảnh báo (Plan 22)
+
+- **OOM `corsd`**: `relay.RunSession` trước đây tạo goroutine chờ `ctx.Done()`
+  của cả job nên mỗi phiên relay rò 1 goroutine giữ kết nối. Đã thêm
+  `sessionDone` để goroutine thoát khi phiên kết thúc; test
+  `TestRunSessionDoesNotLeakGoroutineOnEarlyClose`.
+- **`arp_delta_m` tràn DECIMAL(8,3)**: analyzer clamp `arpDeltaM` tối đa
+  99999.999 (và tính hiệu bằng float tránh tràn int64) để batch INSERT mẫu
+  không còn lỗi MySQL 1264 làm mất cả batch.
+- **Cảnh báo quality treo**: `sweepTargets` resolve các alert đang mở của target
+  hết TTL trước khi xoá khỏi RAM. Alert resolution cần `ResolveWindows` cửa sổ
+  OK liên tiếp (`QUALITY_ALERT_RESOLVE_WINDOWS`, mặc định production **6**,
+  tương đương 30 s ở EvalInterval 5 s) để giảm flapping.
+- **Relay/station backoff**: nhánh lỗi permanent (EOF/401/403/404...) và phiên
+  ngắn (<60 s) tăng gấp đôi theo số lần retry, trần `RELAY_RETRY_MAX_SEC`
+  (mặc định **300 s**) thay vì cố định 20–30 s. Node giữ cooldown alert
+  `relay.state.backoff` 30 phút (error 5 phút).
+- **MySQL**: `innodb_stats_auto_recalc=OFF` (SET PERSIST) để hết cảnh báo
+  `Detected too long lock waiting ... stats_sample_pages` trên
+  `rtcm_message_stats`.
+- **Vận hành**: backup offsite do nhà cung cấp VPS đảm nhiệm (user xác nhận);
+  Caddyfile đã khôi phục theo git (bản dirty lưu tại
+  `/root/cors-caddy-backup-20261226/`, config Caddy chỉ còn `rtktk.online`);
+  UFW active (allow loopback/tailscale0, 24700/tcp, 80/tcp, 443/tcp+udp;
+  Docker published ports giữ nguyên); SSH tắt password auth
+  (`/root/cors-ssh-backup-20261226/` là bản backup cấu hình cũ).
+- **MySQL**: đã `SET PERSIST innodb_stats_auto_recalc=OFF` — kiểm tra
+  `SHOW VARIABLES LIKE 'innodb_stats_auto_recalc'` phải trả `OFF`.
+- **Kiểm tra sau restart Go**: RSS `corsd` phải ổn định (trước sửa ~300 MB sau
+  12 h và OOM ~700 MB sau 1–3 ngày; sau sửa ~34 MB lúc khởi động). Theo dõi
+  thêm 24–48 h để xác nhận không tăng tuyến tính.
+

@@ -2334,3 +2334,49 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
     vẫn chỉ `M Caddyfile` + `?? Caddyfile.bak-surf` như trước.
   - Rollback code: `git checkout 5a01ce6` + build/up thủ công (migration 049/050
     additive/backfill tương thích; restore backup nếu cần).
+
+### Plan 22 — Sửa lỗi hệ thống sau rà soát (2026-12-26)
+
+- Nguyên nhân OOM `corsd`: `relay.RunSession` tạo goroutine chờ `ctx.Done()`
+  của cả job, mỗi phiên relay rò 1 goroutine giữ kết nối (24k phiên/ngày).
+  Sửa bằng `sessionDone` để goroutine thoát khi phiên kết thúc; test mới
+  `bridge_leak_test.go` (30 phiên EOF liên tiếp, chênh goroutine ≤ 5).
+- Lỗi `arp_delta_m` tràn `DECIMAL(8,3)`: clamp `arpDeltaM` về tối đa
+  99999.999, tính hiệu bằng float tránh tràn int64; test mới
+  `analyzer_bounds_test.go`.
+- Cảnh báo quality treo: `sweepTargets` resolve alert mở trước khi xoá target
+  hết TTL; thêm `ResolveWindows` (config `QUALITY_ALERT_RESOLVE_WINDOWS=6`,
+  production) để giảm flapping; test `alert_lifecycle_test.go`.
+- Relay/station churn: nhánh permanent/short trong `retry.go` tăng gấp đôi
+  theo retryCount, trần `RELAY_RETRY_MAX_SEC` (mặc định 300 s thay vì 60 s);
+  Node cooldown alert `relay.state.backoff` 30 phút; test retry bổ sung.
+- Local: `go vet ./...` + `go test ./... -count=1` PASS; server build + 55
+  file/271 test PASS; docs tạo `docs/1/22_KE_HOACH_SUA_LOI_HE_THONG.md`,
+  cập nhật `docs/OPS.md` mục 13.
+- Deploy VPS (commit `431d96d`):
+  - Backup trước deploy `/opt/cors/backups/cors-prod-20261226-140146.sql.gz`
+    (sha256 `813cc719…ecc6f7b8`); backup offsite hằng ngày do nhà cung cấp
+    (user xác nhận, không can thiệp).
+  - Caddy: lưu bản dirty `Caddyfile` + `Caddyfile.bak-surf` vào
+    `/root/cors-caddy-backup-20261226/`; `git checkout -- Caddyfile`; pull
+    `5e8a277 → 431d96d` (repo sạch); phải `up -d --force-recreate caddy` do
+    single-file bind mount giữ inode cũ; config loaded chỉ còn `rtktk.online`
+    (hết route `43-240-117-54.sslip.io` 502).
+  - Build `server`, `migrate`, `gnss` (gnss phải dùng
+    `--build-arg GOPROXY=https://goproxy.io,direct` vì proxy mặc định treo);
+    `SET PERSIST innodb_stats_auto_recalc=OFF` (verify OFF, 0 warning
+    `too long lock waiting` sau deploy); `up -d --remove-orphans` recreate
+    `server` + `gnss` (restart 0, RSS `corsd` ~34 MB sau khởi động).
+  - Security (user duyệt): UFW active default deny incoming, allow tailscale0,
+    24700/tcp, 80/tcp, 443/tcp+udp; SSH backup tại
+    `/root/cors-ssh-backup-20261226/`, hiệu lực `passwordauthentication no`,
+    `permitrootlogin without-password`, `pubkeyauthentication yes`; kết nối
+    SSH bằng key mới OK; kiểm tra ngoài các cổng 80/443/1509/2101/8787/24700
+    vẫn mở.
+  - Smoke: `/health` 200 schema 50; Go `/health` schema 11
+    `relayDegraded=false`; `/` 200, `/guide/` 200, `/api/alerts` unauth 401;
+    tất cả container healthy; log server/gnss/caddy 10 phút không error/store
+    fail; VPS `git status` sạch.
+  - Lưu ý: upstream bên thứ ba (một số relay/trạm 512/459/502/509/661/676/709)
+    vẫn có thể lỗi kết nối do phía cung cấp; code đã giảm tần suất retry/alert
+    tới 5 phút/lần, cần chủ tài khoản xử lý phía nguồn.
