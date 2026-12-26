@@ -2,8 +2,12 @@ import { RowDataPacket } from 'mysql2/promise';
 import { query } from '../db/pool';
 import type { RawData, RawJob, RawRelayMetric } from '../realtime/filter';
 
+export type AlertLevel = 'critical' | 'major' | 'minor' | 'info';
+
 export interface AlertInput {
   type: string;
+  eventType: 'system' | 'relay' | 'quality';
+  level: AlertLevel;
   severity: 'info' | 'warning' | 'critical';
   targetType: 'relay_job' | 'caster' | 'system';
   targetId: number | null;
@@ -66,11 +70,13 @@ export async function createAlertOnce(input: AlertInput): Promise<number | null>
 
   const result = await query<any>(
     `INSERT INTO alerts
-       (type, severity, target_type, target_id, title, message, dedupe_key,
-        owner_web_user_id, company_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT company_id FROM web_users WHERE id = ?))`,
+       (type, event_type, level, severity, target_type, target_id, title, message,
+        dedupe_key, owner_web_user_id, company_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT company_id FROM web_users WHERE id = ?))`,
     [
       input.type,
+      input.eventType,
+      input.level,
       input.severity,
       input.targetType,
       input.targetId,
@@ -91,6 +97,8 @@ export async function evaluateAlerts(data: RawData): Promise<number> {
     created.push(
       createAlertOnce({
         type: 'system.go_unavailable',
+        eventType: 'system',
+        level: 'critical',
         severity: 'critical',
         targetType: 'system',
         targetId: null,
@@ -105,6 +113,8 @@ export async function evaluateAlerts(data: RawData): Promise<number> {
     created.push(
       createAlertOnce({
         type: 'system.caster_unavailable',
+        eventType: 'system',
+        level: 'major',
         severity: 'warning',
         targetType: 'caster',
         targetId: null,
@@ -121,9 +131,9 @@ export async function evaluateAlerts(data: RawData): Promise<number> {
     const job = jobById.get(metric.jobId);
     if (!job) continue;
     if (metric.state === 'error') {
-      created.push(relayAlert(job, metric, 'critical'));
+      created.push(relayAlert(job, metric, 'critical', 'critical'));
     } else if (metric.state === 'backoff') {
-      created.push(relayAlert(job, metric, 'warning'));
+      created.push(relayAlert(job, metric, 'warning', 'major'));
     }
   }
 
@@ -137,11 +147,14 @@ export async function evaluateAlerts(data: RawData): Promise<number> {
 function relayAlert(
   job: RawJob,
   metric: RawRelayMetric,
-  severity: 'warning' | 'critical'
+  severity: 'warning' | 'critical',
+  level: AlertLevel
 ): Promise<number | null> {
   const detail = metric.lastError ? ` Lỗi: ${metric.lastError}` : '';
   return createAlertOnce({
     type: `relay.state.${metric.state}`,
+    eventType: 'relay',
+    level,
     severity,
     targetType: 'relay_job',
     targetId: job.id,

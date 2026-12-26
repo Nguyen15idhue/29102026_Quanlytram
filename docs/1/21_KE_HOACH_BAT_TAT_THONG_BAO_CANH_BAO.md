@@ -231,13 +231,22 @@ UPDATE alerts
 
 | Bước | Nội dung | Trạng thái |
 |---|---|---|
-| B1 | Chốt kế hoạch 21 theo quyết định đã duyệt + đọc tài liệu liên quan | Đang làm |
-| B2 | P21-1: sửa `createAlertOnce`/`evaluateAlerts` + unit test | Chưa |
+| B1 | Chốt kế hoạch 21 theo quyết định đã duyệt + đọc tài liệu liên quan | DONE (commit 7054ca3) |
+| B2 | P21-1: sửa `createAlertOnce`/`evaluateAlerts` + unit test | DONE — 5 test PASS, server build PASS |
 | B3 | P21-2: migration 049 + 050, test migrate local | Chưa |
 | B4 | P21-3: API lọc alerts/quality/ops + API alert-prefs + unit test | Chưa |
 | B5 | P21-4: frontend dialog/hook/Alerts/Dashboard + tsc/build | Chưa |
 | B6 | P21-5: Playwright + full gate local, rà lỗi BE/FE, docs OPS/SESSION/TASKS | Chưa |
 | B7 | P21-6: deploy VPS (backup, migrate, build, up, smoke; không đụng Caddyfile) + docs kết quả | Chưa |
+
+### Nhật ký kết quả
+
+- **B2 (P21-1)** — `server/src/lib/alerts.ts`: `AlertInput` bắt buộc
+  `eventType`/`level`; INSERT ghi thêm `event_type`, `level`; `evaluateAlerts`
+  map đúng 4 loại (system go_unavailable=critical, caster_unavailable=major,
+  relay error=critical, relay backoff=major). Test mới
+  `server/tests/alertClassify.test.ts` (2 test) + dedupe (3 test) PASS;
+  `npm run build` PASS; toàn bộ 53 file/261 test PASS.
 
 ## 6. Checklist kiểm thử
 
