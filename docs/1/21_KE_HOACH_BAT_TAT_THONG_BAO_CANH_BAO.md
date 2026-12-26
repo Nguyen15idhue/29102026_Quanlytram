@@ -233,7 +233,7 @@ UPDATE alerts
 |---|---|---|
 | B1 | Chốt kế hoạch 21 theo quyết định đã duyệt + đọc tài liệu liên quan | DONE (commit 7054ca3) |
 | B2 | P21-1: sửa `createAlertOnce`/`evaluateAlerts` + unit test | DONE — 5 test PASS, server build PASS |
-| B3 | P21-2: migration 049 + 050, test migrate local | Chưa |
+| B3 | P21-2: migration 049 + 050, test migrate local | DONE — migrate admin 50/runtime 11; idempotent; backfill test PASS |
 | B4 | P21-3: API lọc alerts/quality/ops + API alert-prefs + unit test | Chưa |
 | B5 | P21-4: frontend dialog/hook/Alerts/Dashboard + tsc/build | Chưa |
 | B6 | P21-5: Playwright + full gate local, rà lỗi BE/FE, docs OPS/SESSION/TASKS | Chưa |
@@ -247,6 +247,13 @@ UPDATE alerts
   relay error=critical, relay backoff=major). Test mới
   `server/tests/alertClassify.test.ts` (2 test) + dedupe (3 test) PASS;
   `npm run build` PASS; toàn bộ 53 file/261 test PASS.
+- **B3 (P21-2)** — Thêm migration `049_backfill_alerts_level_event_type.sql`
+  và `050_web_user_alert_prefs.sql`. Chạy local `docker compose run --rm
+  migrate`: admin 48/49/50 applied, runtime 11; chạy lại lần 2 = 0 migration.
+  `web_user_alert_prefs` tồn tại đúng SET/FK/default. Test 049 với 3 dòng
+  alert giả: backoff warning→major/relay, error critical→critical/relay,
+  caster warning→major/system; status/ack/unread giữ nguyên; chạy lại 049
+  affected = 0; đã xoá dòng test (remaining_test=0).
 
 ## 6. Checklist kiểm thử
 
