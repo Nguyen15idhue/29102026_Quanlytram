@@ -230,10 +230,19 @@ func RunSession(
 	}
 	defer downstream.Close()
 
+	// Plan 22: dùng sessionDone để goroutine đóng kết nối khi ctx bị huỷ thoát
+	// ngay khi phiên kết thúc. Trước đây goroutine chỉ chờ ctx.Done() (context
+	// của cả job) nên mỗi lần reconnect lại rò một goroutine giữ upstream/
+	// downstream → OOM sau 1–2 ngày.
+	sessionDone := make(chan struct{})
+	defer close(sessionDone)
 	go func() {
-		<-ctx.Done()
-		upstream.Close()
-		downstream.Close()
+		select {
+		case <-ctx.Done():
+			upstream.Close()
+			downstream.Close()
+		case <-sessionDone:
+		}
 	}()
 
 	monitorCh := make(chan []byte, opts.MonitorBuffer)
