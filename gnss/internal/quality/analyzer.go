@@ -21,13 +21,13 @@ const (
 )
 
 type Options struct {
-	QueueSize       int
-	QueueBytes      int
-	TargetTTL       time.Duration
-	SampleInterval  time.Duration
-	StatsInterval   time.Duration
-	EvalInterval    time.Duration
-	AlertWindows    int
+	QueueSize      int
+	QueueBytes     int
+	TargetTTL      time.Duration
+	SampleInterval time.Duration
+	StatsInterval  time.Duration
+	EvalInterval   time.Duration
+	AlertWindows   int
 	// ResolveWindows là số cửa sổ OK liên tiếp cần trước khi đóng cảnh báo
 	// (mặc định = AlertWindows; production đặt 6 để giảm flapping).
 	ResolveWindows  int
@@ -886,24 +886,24 @@ func (s *targetState) snapshotMode(now time.Time, opts Options, detail bool) Sna
 		}
 	}
 	snapshot := Snapshot{
-		TargetType:      s.target.Type,
-		TargetID:        s.target.ID,
-		MountpointID:    s.target.MountpointID,
-		Direction:       s.target.Direction,
-		Ts:              now.Format(time.RFC3339Nano),
-		Score:           score,
-		ScoreParts:      parts,
-		State:           state,
-		Frames:          s.frames,
-		Bytes:           s.bytes,
-		CRCErrors:       s.crc,
-		ParseErrors:     s.parse,
-		LengthErrors:    s.length,
-		UnknownMessages: s.unknown,
-		MSMEpochs:       msmEpochs,
-		Satellites:      satellites,
-		Signals:         signals,
-		Cells:           cells,
+		TargetType:       s.target.Type,
+		TargetID:         s.target.ID,
+		MountpointID:     s.target.MountpointID,
+		Direction:        s.target.Direction,
+		Ts:               now.Format(time.RFC3339Nano),
+		Score:            score,
+		ScoreParts:       parts,
+		State:            state,
+		Frames:           s.frames,
+		Bytes:            s.bytes,
+		CRCErrors:        s.crc,
+		ParseErrors:      s.parse,
+		LengthErrors:     s.length,
+		UnknownMessages:  s.unknown,
+		MSMEpochs:        msmEpochs,
+		Satellites:       satellites,
+		Signals:          signals,
+		Cells:            cells,
 		Constellations:   constellations,
 		AvgCnr:           avgCnr,
 		CNRAvailable:     cnrAvailable,

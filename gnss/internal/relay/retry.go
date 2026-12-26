@@ -10,18 +10,40 @@ import (
 )
 
 // Chính sách retry port từ relay cũ (main.go L592-652): 3 nhánh delay, jitter
-// ±10%, reset khi phiên đủ dài. Delay được suy từ RetryMin/RetryMax của job để
-// test và môi trường dev vẫn chạy nhanh, nhưng giữ đúng tỷ lệ mặc định:
+// ±10%, reset khi phiên đủ dài. Delay được suy từ RetryMin/RetryMax của job:
 //
-//	permanent (401/403/404/rejected/eof) → 6×min, chặn ở max (mặc định 30 s)
-//	phiên < 60 s                          → 4×min (mặc định 20 s)
+//	permanent (401/403/404/rejected/eof) → 6×min × 2^(n-1), chặn ở max
+//	phiên < 60 s                          → 4×min × 2^(n-1), chặn ở max
 //	tạm thời (timeout/reset/refused/dial) → min(5 s × 2^(n-1), max)
 //	còn lại                               → min(5 s × n, max)
+//
+// Plan 22: nhánh permanent/short tăng theo retryCount thay vì cố định, tránh
+// chu kỳ 20–30 s/phiên tạo churn 24k phiên/ngày khi upstream lỗi kéo dài.
 const (
 	retryStableSession = 60 * time.Second
 	retryPermanentBase = 6
 	retryShortBase     = 4
 )
+
+func exponentialDelay(base, maximum time.Duration, retryCount int) time.Duration {
+	if retryCount < 1 {
+		retryCount = 1
+	}
+	if maximum < base {
+		maximum = base
+	}
+	delay := base
+	for i := 1; i < retryCount; i++ {
+		if delay >= maximum {
+			return maximum
+		}
+		delay *= 2
+		if delay > maximum {
+			delay = maximum
+		}
+	}
+	return delay
+}
 
 func retryBaseDelay(err error, sessionLen time.Duration, retryCount int, minimum, maximum time.Duration) time.Duration {
 	if minimum <= 0 {
@@ -46,9 +68,9 @@ func retryBaseDelay(err error, sessionLen time.Duration, retryCount int, minimum
 
 	switch {
 	case isPermanentError(err):
-		return capDelay(minimum * retryPermanentBase)
+		return capDelay(exponentialDelay(minimum*retryPermanentBase, maximum, retryCount))
 	case sessionLen < retryStableSession:
-		return capDelay(minimum * retryShortBase)
+		return capDelay(exponentialDelay(minimum*retryShortBase, maximum, retryCount))
 	case isTemporaryError(err):
 		delay := minimum
 		for i := 1; i < retryCount && delay < maximum; i++ {

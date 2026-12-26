@@ -26,6 +26,7 @@ type Config struct {
 	DialTimeout              time.Duration
 	ShutdownTimeout          time.Duration
 	RelayIdleTimeout         time.Duration
+	RelayRetryMax            time.Duration
 	StationSourceIdleTimeout time.Duration
 
 	CasterBindAddr            string
@@ -49,19 +50,20 @@ type Config struct {
 	ProbeNMEAInterval time.Duration
 	ProbeIdleTimeout  time.Duration
 
-	QualityQueueSize       int
-	QualityQueueBytes      int
-	QualityTargetTTL       time.Duration
-	QualitySampleInterval  time.Duration
-	QualityStatsInterval   time.Duration
-	QualityEvalInterval    time.Duration
-	QualityAlertWindows    int
-	QualityGapThreshold    time.Duration
-	QualityStaleAfter      time.Duration
-	QualityScoreInterval   time.Duration
-	QualityBaselineWindow  int
-	QualitySampleWindowSec int
-	QualityStoreQueueSize  int
+	QualityQueueSize           int
+	QualityQueueBytes          int
+	QualityTargetTTL           time.Duration
+	QualitySampleInterval      time.Duration
+	QualityStatsInterval       time.Duration
+	QualityEvalInterval        time.Duration
+	QualityAlertWindows        int
+	QualityAlertResolveWindows int
+	QualityGapThreshold        time.Duration
+	QualityStaleAfter          time.Duration
+	QualityScoreInterval       time.Duration
+	QualityBaselineWindow      int
+	QualitySampleWindowSec     int
+	QualityStoreQueueSize      int
 	// DetailInterval giới hạn tần suất tính chi tiết sky plot/observation.
 	QualityDetailInterval time.Duration
 	// PprofAddr bật pprof loopback khi khác rỗng (ví dụ 127.0.0.1:6060).
@@ -130,6 +132,7 @@ func Load() Config {
 		DialTimeout:              getenvSeconds("RELAY_DIAL_TIMEOUT_SEC", 30*time.Second),
 		ShutdownTimeout:          getenvSeconds("RELAY_SHUTDOWN_TIMEOUT_SEC", 10*time.Second),
 		RelayIdleTimeout:         getenvSeconds("RELAY_IDLE_TIMEOUT_SEC", 90*time.Second),
+		RelayRetryMax:            getenvSeconds("RELAY_RETRY_MAX_SEC", 300*time.Second),
 		StationSourceIdleTimeout: getenvSecondsAtLeast("STATION_SOURCE_IDLE_TIMEOUT_SEC", 120*time.Second, 30*time.Second),
 
 		CasterBindAddr:            getenv("CASTER_BIND_ADDR", "0.0.0.0"),
@@ -153,20 +156,21 @@ func Load() Config {
 		ProbeNMEAInterval: getenvSeconds("PROBE_NMEA_INTERVAL_SEC", 10*time.Second),
 		ProbeIdleTimeout:  getenvSeconds("PROBE_IDLE_TIMEOUT_SEC", 60*time.Second),
 
-		QualityQueueSize:       getenvInt("QUALITY_QUEUE_SIZE", 2048),
-		QualityQueueBytes:      getenvInt("QUALITY_QUEUE_BYTES", 16*1024*1024),
-		QualityTargetTTL:       getenvSeconds("QUALITY_TARGET_TTL_SEC", 10*time.Minute),
-		QualitySampleInterval:  getenvSeconds("QUALITY_SAMPLE_INTERVAL_SEC", 60*time.Second),
-		QualityStatsInterval:   getenvSeconds("QUALITY_STATS_INTERVAL_SEC", 10*time.Second),
-		QualityEvalInterval:    getenvSeconds("QUALITY_EVAL_INTERVAL_SEC", 5*time.Second),
-		QualityAlertWindows:    getenvInt("QUALITY_ALERT_WINDOWS", 3),
-		QualityGapThreshold:    time.Duration(getenvInt("QUALITY_GAP_MS", 2000)) * time.Millisecond,
-		QualityStaleAfter:      getenvSeconds("QUALITY_STALE_AFTER_SEC", 5*time.Second),
-		QualityScoreInterval:   getenvSeconds("QUALITY_SCORE_INTERVAL_SEC", 5*time.Second),
-		QualityBaselineWindow:  getenvInt("QUALITY_BASELINE_WINDOW", 120),
-		QualitySampleWindowSec: getenvInt("QUALITY_SAMPLE_WINDOW_SEC", 60),
-		QualityStoreQueueSize:  getenvInt("QUALITY_STORE_QUEUE_SIZE", 4096),
-		QualityDetailInterval:  time.Duration(getenvInt("QUALITY_DETAIL_INTERVAL_MS", 2000)) * time.Millisecond,
-		PprofAddr:              getenv("PPROF_ADDR", ""),
+		QualityQueueSize:           getenvInt("QUALITY_QUEUE_SIZE", 2048),
+		QualityQueueBytes:          getenvInt("QUALITY_QUEUE_BYTES", 16*1024*1024),
+		QualityTargetTTL:           getenvSeconds("QUALITY_TARGET_TTL_SEC", 10*time.Minute),
+		QualitySampleInterval:      getenvSeconds("QUALITY_SAMPLE_INTERVAL_SEC", 60*time.Second),
+		QualityStatsInterval:       getenvSeconds("QUALITY_STATS_INTERVAL_SEC", 10*time.Second),
+		QualityEvalInterval:        getenvSeconds("QUALITY_EVAL_INTERVAL_SEC", 5*time.Second),
+		QualityAlertWindows:        getenvInt("QUALITY_ALERT_WINDOWS", 3),
+		QualityAlertResolveWindows: getenvInt("QUALITY_ALERT_RESOLVE_WINDOWS", 6),
+		QualityGapThreshold:        time.Duration(getenvInt("QUALITY_GAP_MS", 2000)) * time.Millisecond,
+		QualityStaleAfter:          getenvSeconds("QUALITY_STALE_AFTER_SEC", 5*time.Second),
+		QualityScoreInterval:       getenvSeconds("QUALITY_SCORE_INTERVAL_SEC", 5*time.Second),
+		QualityBaselineWindow:      getenvInt("QUALITY_BASELINE_WINDOW", 120),
+		QualitySampleWindowSec:     getenvInt("QUALITY_SAMPLE_WINDOW_SEC", 60),
+		QualityStoreQueueSize:      getenvInt("QUALITY_STORE_QUEUE_SIZE", 4096),
+		QualityDetailInterval:      time.Duration(getenvInt("QUALITY_DETAIL_INTERVAL_MS", 2000)) * time.Millisecond,
+		PprofAddr:                  getenv("PPROF_ADDR", ""),
 	}
 }

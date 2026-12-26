@@ -106,6 +106,7 @@ func main() {
 		StatsInterval:   cfg.QualityStatsInterval,
 		EvalInterval:    cfg.QualityEvalInterval,
 		AlertWindows:    cfg.QualityAlertWindows,
+		ResolveWindows:  cfg.QualityAlertResolveWindows,
 		GapThreshold:    cfg.QualityGapThreshold,
 		StaleAfter:      cfg.QualityStaleAfter,
 		ScoreInterval:   cfg.QualityScoreInterval,
@@ -119,7 +120,7 @@ func main() {
 	options.IdleTimeout = cfg.RelayIdleTimeout
 	options.PollInterval = cfg.PollInterval
 	options.RetryMin = 5 * time.Second
-	options.RetryMax = 60 * time.Second
+	options.RetryMax = cfg.RelayRetryMax
 	options.Quality = analyzer
 
 	casterOptions := caster.DefaultOptions()
