@@ -250,3 +250,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kiem-tra-hieu-nang.p
 | Go bị OOM | `dmesg -T \| grep -i "killed process"`; xem RSS container `gnss` |
 | Nền bản đồ trắng | log server có `TILE_PROXY`/provider timeout; kiểm tra mạng ra OSM.fr |
 
+## 12. Thông báo cảnh báo (Plan 21)
+
+- Bảng `cors_admin.web_user_alert_prefs` (migration admin **050**): lưu mức
+  `notify_levels` (`critical/major/minor/info`) + 3 nhóm `notify_system`,
+  `notify_relay`, `notify_quality` theo từng `web_user_id`; chưa có dòng =
+  mặc định **chỉ Critical**, cả 3 nhóm bật.
+- API: `GET/PUT /api/alert-prefs` (chỉ sửa preference của chính user đang đăng
+  nhập, cần CSRF). `GET /api/alerts`, `GET /api/quality/alerts`,
+  `GET /api/ops/dashboard` nhận thêm query `levels` và `eventGroups` dạng CSV;
+  `none` = trả rỗng; giá trị lạ trả `400 VALIDATION_ERROR`.
+- Migration admin **049** backfill `alerts.level`/`event_type` cho dữ liệu cũ
+  (idempotent, không xóa dòng). `createAlertOnce` ghi đúng `event_type`/`level`:
+  `system.go_unavailable=critical`, `system.caster_unavailable=major`,
+  `relay.state.error=critical`, `relay.state.backoff=major`.
+- UI `/alerts`: nút **Thông báo** mở dialog bật/tắt 4 mức + 3 nhóm; chip
+  “Đang nhận: …”; mặc định chỉ Critical; tắt hết hiện empty state; lọc thủ công
+  `Level`/`Mức độ` trên toolbar được ưu tiên và có ghi chú. Dashboard dùng
+  cùng preference để lọc danh sách `incidents` nhưng không đổi KPI/counts.
+- Tắt thông báo chỉ ẩn/hạn chế hiển thị; dữ liệu cảnh báo vẫn được ghi DB,
+  ack/read/audit giữ nguyên; không tự tắt relay/station.
+- Kiểm tra nhanh: `curl /api/alert-prefs` trả 401 khi chưa đăng nhập; sau đăng
+  nhập `GET /api/alert-prefs` trả `levels` + `groups`; `SELECT COUNT(*) FROM
+  cors_admin.web_user_alert_prefs`; `GET /api/alerts?levels=critical`. Smoke
+  sau deploy kiểm tra schema admin = 50, `/health` 200 và trang `/alerts` mặc
+  định chỉ hiện Critical.
+

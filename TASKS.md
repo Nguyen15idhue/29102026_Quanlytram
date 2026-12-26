@@ -817,3 +817,14 @@ account dùng chung. Không thay đổi kiến trúc Node/Go ownership.
 | P20-6 | Frontend polling | DONE (stations 20 s, map/chi tiết 30 s, staleTime; tsc+build PASS; 10 Playwright PASS) |
 | P20-7 | Vận hành, script, tài liệu | DONE (kiem-tra-hieu-nang.ps1 tiếng Việt + OPS §11 + graphify; p90 93/23/46/18 ms; exit 0) |
 | Deploy VPS | Cập nhật prod 6e124fa → 356a089 | DONE (schema 11; p90 52/37/7/14 ms; Go CPU 101 % → 3,7–13 %; coverage 22/22 phút) |
+
+## Kế hoạch 21 — Bật/tắt thông báo cảnh báo (mặc định Critical)
+
+| Bước | Tên | Trạng thái |
+|---|---|---|
+| P21-1 | Ghi đúng `event_type`/`level` khi tạo cảnh báo | DONE (INSERT + map 4 loại; 2 test mới; server 53 file/261 test PASS) |
+| P21-2 | Migration admin 049 backfill + 050 `web_user_alert_prefs` | DONE (migrate local admin 50/runtime 11; idempotent; test backfill PASS) |
+| P21-3 | API lọc `levels`/`eventGroups` alerts/quality/ops + `/api/alert-prefs` | DONE (server 55 file/271 test PASS; sửa alias `quality_alerts`) |
+| P21-4 | FE dialog toggle + hook preference server + Alerts/Dashboard | DONE (tsc + vite build PASS; default Critical, lưu server) |
+| P21-5 | Playwright + full gate + docs OPS/SESSION/TASKS | DONE (spec mới PASS; 15/15 liên quan; full 92/98, 4 fail cũ ngoài phạm vi; Go PASS) |
+| P21-6 | Deploy VPS (backup, migrate 049/050, build, up, smoke) | PENDING |

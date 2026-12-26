@@ -51,8 +51,9 @@ export function alertLevelSql(
 ): { clause: string; params: unknown[] } | null {
   if (levels === undefined) return null;
   if (levels.length === 0) return { clause: '1=0', params: [] };
+  const column = alias ? `${alias}.level` : 'level';
   return {
-    clause: `${alias}.level IN (${levels.map(() => '?').join(',')})`,
+    clause: `${column} IN (${levels.map(() => '?').join(',')})`,
     params: [...levels]
   };
 }
@@ -63,8 +64,9 @@ export function alertGroupSql(
 ): { clause: string; params: unknown[] } | null {
   if (groups === undefined) return null;
   if (groups.length === 0) return { clause: '1=0', params: [] };
+  const column = alias ? `${alias}.type` : 'type';
   return {
-    clause: `(${groups.map(() => `${alias}.type LIKE ?`).join(' OR ')})`,
+    clause: `(${groups.map(() => `${column} LIKE ?`).join(' OR ')})`,
     params: groups.map((group) => `${group}.%`)
   };
 }
@@ -75,7 +77,8 @@ export function qualityAlertFilterSql(
 ): { clauses: string[]; params: unknown[] } {
   const clauses: string[] = [];
   const params: unknown[] = [];
-  const levelClause = alertLevelSql(levels);
+  // Bảng quality_alerts không dùng alias trong các query hiện tại.
+  const levelClause = alertLevelSql(levels, '');
   if (levelClause) {
     clauses.push(levelClause.clause);
     params.push(...levelClause.params);

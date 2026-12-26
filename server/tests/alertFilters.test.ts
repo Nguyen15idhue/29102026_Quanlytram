@@ -48,11 +48,11 @@ describe('Plan 21 - parse filter cảnh báo', () => {
 
   it('qualityAlertFilterSql chỉ áp dụng khi có nhóm quality', () => {
     expect(qualityAlertFilterSql(['critical'], ['system'])).toEqual({
-      clauses: ['a.level IN (?)', '1=0'],
+      clauses: ['level IN (?)', '1=0'],
       params: ['critical']
     });
     expect(qualityAlertFilterSql(['critical'], ['quality'])).toEqual({
-      clauses: ['a.level IN (?)'],
+      clauses: ['level IN (?)'],
       params: ['critical']
     });
     expect(qualityAlertFilterSql([], undefined)).toEqual({

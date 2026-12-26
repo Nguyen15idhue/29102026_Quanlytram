@@ -2268,3 +2268,51 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
 - Đo bằng phiên tạm 10 phút trong web_sessions (GET-only) rồi xoá; xác nhận
   0 phiên plan20-verify còn lại, active sessions = 2 như cũ.
 - Rollback: git checkout 6e124fa && bash update.sh.
+
+### Plan 21 — Bật/tắt thông báo cảnh báo (mặc định chỉ Critical) (2026-12-26)
+
+- Yêu cầu: trang Cảnh báo có dialog bật/tắt loại thông báo; mặc định chỉ bật
+  Critical; giảm cảnh báo rác. User duyệt: lưu preference **server theo tài
+  khoản**, làm luôn P21-6 cho quality alerts/Dashboard, deploy prod sau khi
+  local PASS (thủ công, không đụng Caddyfile dirty trên VPS).
+- DB: migration admin `049_backfill_alerts_level_event_type.sql` (backfill 27k
+  cảnh báo cũ minor→critical/major, event_type system→relay/quality; không xóa)
+  và `050_web_user_alert_prefs.sql` (bảng `web_user_alert_prefs`, SET levels
+  default `critical`, 3 nhóm bật, FK web_users ON DELETE CASCADE).
+- BE:
+  - `server/src/lib/alerts.ts`: `createAlertOnce` bắt buộc `eventType`/`level`,
+    INSERT ghi 2 cột; map `system.go_unavailable=critical`,
+    `system.caster_unavailable=major`, `relay.state.error=critical`,
+    `relay.state.backoff=major`.
+  - `server/src/lib/alertFilters.ts`: parse/validate `levels`, `eventGroups`
+    (CSV, `none` = rỗng, sai trả 400), build SQL cho `/api/alerts` và
+    `/api/quality/alerts`, lọc incidents cho `/api/ops/dashboard`.
+  - `server/src/lib/alertPrefs.ts` + `routes/alertPrefs.ts`: GET/PUT
+    `/api/alert-prefs` cho chính user đang đăng nhập (CSRF).
+  - `/api/alerts` thêm `levels`/`eventGroups`; `/api/quality/alerts` thêm
+    `levels`/`eventGroups` (quality-only); `/api/ops/dashboard` lọc mảng
+    `incidents` nhưng giữ nguyên `incidentsCount`, `incidentsToday`,
+    `summary.incidents`.
+- FE:
+  - `frontend/src/lib/alertNotifyPrefs.ts` (hook React Query GET/PUT
+    `/api/alert-prefs`, default critical-only), `AlertNotifyDialog.tsx`,
+    `ToggleSwitch` trong `ui.tsx`, CSS token light/dark.
+  - `/alerts`: chip “Đang nhận: Critical”, nút **Thông báo**, dialog 4 mức +
+    3 nhóm, nút “Mặc định (chỉ Critical)”, lưu server qua reload, lọc thủ công
+    `Level`/`Mức độ` override có ghi chú, empty state khi tắt hết.
+  - Dashboard dùng cùng preference để lọc danh sách sự cố, KPI không đổi.
+- Lỗi phát hiện/fix trong lúc test: `qualityAlertFilterSql` dùng alias `a.level`
+  cho bảng `quality_alerts` không alias → 500; sửa dùng `level`, thêm test.
+- Test local:
+  - Server `npm run build` PASS; **55 file/271 test PASS** (mới
+    `alertClassify.test.ts`, `alertFilters.test.ts`, `alertPrefs.test.ts`).
+  - Go `go test ./...` PASS (không sửa Go).
+  - Frontend `npx tsc --noEmit` + `npm run build` PASS.
+  - Migration local: admin 50, runtime 11; chạy lại idempotent; test 049 với
+    3 dòng giả xác nhận backfill đúng và giữ status/ack/unread; đã xoá dòng test.
+  - Playwright mới `alerts-notify.spec.ts` PASS; nhóm liên quan 15/15 PASS.
+    Full Playwright: 92 passed / 5 failed / 1 skipped; chạy lại nhóm fail còn
+    4 fail cũ ngoài phạm vi (p1-mountpoint, p1-ntrip-acl, p1-station-fix,
+    timeline), `p1-rbac` PASS khi chạy riêng.
+- Cập nhật: `docs/OPS.md` mục 12, `docs/1/21_...md`, `SESSION.md`, `TASKS.md`.
+- Deploy VPS: chưa thực hiện ở thời điểm ghi mục này.

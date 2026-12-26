@@ -236,7 +236,7 @@ UPDATE alerts
 | B3 | P21-2: migration 049 + 050, test migrate local | DONE — migrate admin 50/runtime 11; idempotent; backfill test PASS |
 | B4 | P21-3: API lọc alerts/quality/ops + API alert-prefs + unit test | DONE — server build PASS, 55 file/271 test PASS |
 | B5 | P21-4: frontend dialog/hook/Alerts/Dashboard + tsc/build | DONE — tsc + vite build PASS |
-| B6 | P21-5: Playwright + full gate local, rà lỗi BE/FE, docs OPS/SESSION/TASKS | Chưa |
+| B6 | P21-5: Playwright + full gate local, rà lỗi BE/FE, docs OPS/SESSION/TASKS | DONE — spec mới PASS; server 55 file/271 test, FE tsc/build, Go PASS; 4 fail Playwright cũ ngoài phạm vi |
 | B7 | P21-6: deploy VPS (backup, migrate, build, up, smoke; không đụng Caddyfile) + docs kết quả | Chưa |
 
 ### Nhật ký kết quả
@@ -269,6 +269,32 @@ UPDATE alerts
   `Dashboard.tsx` truyền prefs vào `/api/ops/dashboard` giữ nguyên KPI. Lưu
   server theo tài khoản, không dùng localStorage. `npx tsc --noEmit` + `npm
   run build` PASS.
+- **B6 (P21-5)** — Rà soát BE/FE + test local:
+  - Phát hiện & sửa lỗi BE khi test API thật: `qualityAlertFilterSql` dùng
+    alias `a.level` trong khi bảng `quality_alerts` không có alias → 500
+    `Unknown column 'a.level'`; sửa dùng cột `level` không alias, thêm test.
+    Sau sửa `/api/quality/alerts?levels=critical&eventGroups=quality` trả 200.
+  - Test tích hợp API local: prefs mặc định critical-only → PUT → GET;
+    `/api/alerts` lọc levels/groups, `total` đúng, invalid trả 400; `/api/ops/
+    dashboard` lọc incidents nhưng `incidentsCount`/`summary.incidents` giữ
+    nguyên; `/api/quality/alerts` lọc levels và `none`.
+  - Playwright mới `frontend/tests/alerts-notify.spec.ts`:
+    **PASS** (mặc định Critical, bật Major + lưu server qua reload, reset mặc
+    định, lọc thủ công override, tắt hết empty state, API quality/ops
+    dashboard, responsive 390/dark).
+  - Playwright liên quan (`alerts-notify`, `dashboard`, `phase7-11`,
+    `realtime`, `ui`, `p1-bulk`, `navigation`, `quality`, `system-ops`):
+    **PASS 15/15** sau khi bật đủ `gnss` local (lỗi `ETIMEDOUT` trước đó là
+    do thiếu dịch vụ local, không phải lỗi code).
+  - Full Playwright local: **92 passed / 5 failed / 1 skipped**; chạy lại riêng
+    nhóm fail: `p1-rbac` PASS; còn **4 fail cũ ngoài phạm vi** (p1-mountpoint
+    listener auto-map, p1-ntrip-acl listenerIds, p1-station-fix 409
+    caster_username immutable, timeline reason fixture) — trùng nhóm đã ghi
+    nhận từ P19/P20, không liên quan Plan 21.
+  - Full gate: server `npm run build` PASS, **55 file/271 test PASS**;
+    frontend `tsc --noEmit` + `vite build` PASS; `go test ./...` PASS (không
+    sửa Go); migration local 049/050 PASS.
+  - Cập nhật `docs/OPS.md` mục 12, `SESSION.md`, `TASKS.md`.
 
 ## 6. Checklist kiểm thử
 
