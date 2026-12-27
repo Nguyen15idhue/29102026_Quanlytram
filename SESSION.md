@@ -2422,3 +2422,22 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
     `rtk.taikhoandodac.vn:12101` từ chối POST/SOURCE; 491/493 upstream
     `103.56.157.17:6089` EOF; 501/502 downstream onocoy EOF; 512 upstream
     `18.220.121.113:2333` EOF.
+
+### Plan 22 — Đổi nguồn 3 relay Geotex theo yêu cầu (2026-12-27)
+
+- Yêu cầu: `HPG_AnDuong -> Geotexhp`, `BNH_GiaBinh -> BNLT`,
+  `NDH_TPNamDinh -> TPNAMDINH`, dùng tài khoản nguồn hiện có, bật lên.
+- Dùng tài khoản nguồn hiện có của trạm 709 (`geotexct`), tạo 3 credential
+  upstream mới (id 296/297/298) mã hoá AES-GCM theo AAD relay_credentials;
+  upstream `123.30.234.58:6089`, v2, `upstream_key` cập nhật; giữ downstream cũ;
+  tăng `desired_revision`; bật `enabled=1` cho 506; ghi audit_logs.
+- Kết quả:
+  - `502 BNH_GiaBinh` (BNLT): **streaming**.
+  - `506 HPG_AnDuong` (Geotexhp): **streaming** (đã bật từ disabled).
+  - `501 NDH_TPNamDinh` (TPNAMDINH): đã đổi nguồn + enabled nhưng vẫn
+    **backoff** do downstream onocoy: credential id 264 (`MostlyDestinedEft`)
+    bị onocoy đóng ngay (POST/SOURCE không trả status), trong khi credential
+    id 266 (`CloselyPetDeer`) mở được cả `NDH_TPNamDinh` và `BNH_GiaBinh`
+    (200 OK) nhưng dùng đồng thời bị giới hạn 1 kết nối/tài khoản. Cần tài
+    khoản onocoy hợp lệ riêng cho `NDH_TPNamDinh` (cập nhật downstream
+    credential 264).
