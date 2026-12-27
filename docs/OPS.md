@@ -299,8 +299,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kiem-tra-hieu-nang.p
 - **Vận hành**: backup offsite do nhà cung cấp VPS đảm nhiệm (user xác nhận);
   Caddyfile đã khôi phục theo git (bản dirty lưu tại
   `/root/cors-caddy-backup-20261226/`, config Caddy chỉ còn `rtktk.online`);
-  UFW active (allow loopback/tailscale0, 24700/tcp, 80/tcp, 443/tcp+udp;
-  Docker published ports giữ nguyên); SSH tắt password auth
+  UFW active (allow tailscale0, 24700/tcp, 80/tcp, 443/tcp+udp,
+  1508:1599/tcp, 2101/tcp, 8787/tcp — **bắt buộc có dải NTRIP để container
+  hairpin tới caster nội bộ qua public IP**); SSH tắt password auth
   (`/root/cors-ssh-backup-20261226/` là bản backup cấu hình cũ).
 - **MySQL**: đã `SET PERSIST innodb_stats_auto_recalc=OFF` — kiểm tra
   `SHOW VARIABLES LIKE 'innodb_stats_auto_recalc'` phải trả `OFF`.

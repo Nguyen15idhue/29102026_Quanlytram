@@ -18,7 +18,7 @@
 | 6 | Backup chỉ trên cùng VPS | User xác nhận nhà cung cấp đã có bản sao lưu hằng ngày bên ngoài; không cần can thiệp | CHẤP NHẬN |
 | 7 | Caddyfile dirty + route `43-240-117-54.sslip.io → surf-bot:8787` 502 | User duyệt: lưu bản dirty vào `/root/cors-caddy-backup-20261226/`, khôi phục Caddyfile theo git, xoá file backup khỏi repo, recreate/reload Caddy | DONE (config chỉ còn `rtktk.online`) |
 | 8 | Cảnh báo MySQL `stats_sample_pages` lock waiting | Tắt tự động recalc stats cho bảng `rtcm_message_stats` bằng `SET PERSIST innodb_stats_auto_recalc=OFF` (không cần restart MySQL) | DONE (biến OFF, 0 warning sau deploy) |
-| 9 | UFW tắt; SSH cho phép root + password | User duyệt: bật UFW default deny incoming, allow loopback/tailscale0, 24700/tcp, 80/tcp, 443/tcp+udp; đặt `PasswordAuthentication no`, `PermitRootLogin prohibit-password`, giữ key | DONE (SSH key mới kết nối OK; 80/443/1509/2101/8787/24700 vẫn mở) |
+| 9 | UFW tắt; SSH cho phép root + password | User duyệt: bật UFW default deny incoming, allow tailscale0, 24700/tcp, 80/tcp, 443/tcp+udp, **1508:1599/tcp, 2101/tcp, 8787/tcp**; đặt `PasswordAuthentication no`, `PermitRootLogin prohibit-password`, giữ key | DONE (SSH key mới kết nối OK; 80/443/1508/1509/2101/8787/24700 mở) |
 
 ## 2. File thay đổi
 
@@ -60,10 +60,19 @@
   (verify OFF); `up -d --remove-orphans` recreate `gnss` + `server` (không đụng
   `mysql`/`web-prod`/`caddy` cho tới bước recreate caddy).
 - Security: UFW active (default deny incoming; allow tailscale0, 24700/tcp,
-  80/tcp, 443/tcp, 443/udp); SSH backup config tại
-  `/root/cors-ssh-backup-20261226/`, hiệu lực `passwordauthentication no`,
-  `permitrootlogin without-password`, `pubkeyauthentication yes`; kết nối SSH
-  key mới OK; kiểm tra từ ngoài các cổng 80/443/1509/2101/8787/24700 đều mở.
+  80/tcp, 443/tcp, 443/udp, **1508:1599/tcp, 2101/tcp, 8787/tcp**); SSH backup
+  config tại `/root/cors-ssh-backup-20261226/`, hiệu lực
+  `passwordauthentication no`, `permitrootlogin without-password`,
+  `pubkeyauthentication yes`; kết nối SSH key mới OK; kiểm tra từ ngoài các
+  cổng 80/443/1508/1509/2101/8787/24700 đều mở.
+- **Sự cố sau deploy (2026-12-27)**: bản UFW đầu tiên chỉ allow 24700/80/443,
+  thiếu 1508–1599/2101 nên UFW chặn kết nối hairpin từ container tới caster
+  nội bộ qua public IP `43.240.117.54:1508/1509` → 29 relay job backoff,
+  chỉ 14 streaming. Khắc phục: thêm `ufw allow 1508:1599/tcp`, `2101/tcp`,
+  `8787/tcp`; test container→43.240.117.54:1509 `TCP_OK`; restart `gnss` để
+  reconnect ngay; xác nhận **45 streaming / 5–8 backoff hoặc connecting**
+  (các job còn lỗi là upstream bên thứ ba), 46 phiên mở. Bài học: khi bật UFW
+  phải allow đủ dải listener NTRIP và kiểm tra cả hairpin nội bộ container.
 - Smoke sau deploy: server `/health` 200 schema 50 db ok; Go `/health` 200
   schema 11 `relayDegraded=false`; `https://rtktk.online/` 200, `/guide/` 200,
   `/api/alerts` unauth 401; tất cả container healthy; `corsd` khởi động lại

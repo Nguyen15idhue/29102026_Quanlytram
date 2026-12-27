@@ -837,6 +837,6 @@ account dùng chung. Không thay đổi kiến trúc Node/Go ownership.
 | P22-2 | Clamp `arp_delta_m` tránh lỗi 1264 mất batch | DONE (clamp 99999.999 + test; commit 9b4d640) |
 | P22-3 | Resolve alert treo khi target hết TTL + giảm alert flapping | DONE (sweep resolve + ResolveWindows=6 + test; commit bec0b70) |
 | P22-4 | Giảm relay/station churn + giảm alert backoff Node | DONE (retry luỹ tiến, `RELAY_RETRY_MAX_SEC=300`, cooldown 30 phút; go test PASS; commit 431d96d) |
-| P22-5 | Dọn Caddyfile drift + MySQL stats warning + UFW/SSH hardening | DONE (Caddy chỉ còn rtktk.online, `innodb_stats_auto_recalc=OFF`, UFW active, SSH tắt password; key login OK) |
+| P22-5 | Dọn Caddyfile drift + MySQL stats warning + UFW/SSH hardening | DONE (Caddy chỉ còn rtktk.online, `innodb_stats_auto_recalc=OFF`, UFW active allow 24700/80/443/1508:1599/2101/8787, SSH tắt password; key login OK; đã sửa sự cố thiếu rule NTRIP gây relay timeout, hiện 45 streaming) |
 | P22-6 | Backup offsite | CHẤP NHẬN (nhà cung cấp VPS đã có backup hằng ngày) |
 | P22-7 | Deploy VPS + smoke + docs | DONE (prod 431d96d; backup 20261226-140146; server/gnss healthy; schema 50; RSS Go ~34 MB lúc khởi động; log sạch) |

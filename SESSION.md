@@ -2380,3 +2380,19 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
   - Lưu ý: upstream bên thứ ba (một số relay/trạm 512/459/502/509/661/676/709)
     vẫn có thể lỗi kết nối do phía cung cấp; code đã giảm tần suất retry/alert
     tới 5 phút/lần, cần chủ tài khoản xử lý phía nguồn.
+
+### Plan 22 — Sự cố UFW chặn relay hairpin (2026-12-27)
+
+- Triệu chứng: sau deploy Plan 22, 29 relay job backoff/connecting, chỉ 14
+  streaming; lỗi phổ biến `dial tcp 43.240.117.54:1508/1509: i/o timeout`.
+- Nguyên nhân: UFW Plan 22 chỉ allow 80/443/24700, thiếu dải listener NTRIP
+  `1508–1599` và `2101`; log UFW ghi BLOCK `IN=br-3fcc5b0852d6 SRC=172.18.0.2
+  DST=43.240.117.54 DPT=1508/1509` (container hairpin tới caster nội bộ qua
+  public IP). Không phải lỗi code Go/relay/backoff Plan 22.
+- Khắc phục: `ufw allow 1508:1599/tcp`, `ufw allow 2101/tcp`,
+  `ufw allow 8787/tcp`; test `container→43.240.117.54:1509` = `TCP_OK`;
+  restart `gnss` để reconnect ngay (không chờ backoff 5 phút).
+- Sau khắc phục: **45 streaming / ~5–8 backoff+connecting / 15 disabled**,
+  46 phiên relay mở; các job backoff còn lại đúng là nguồn bên thứ ba
+  (459/491/493/495/501/502/512...). UFW giữ active; SSH key OK; CMS/port
+  80/443/1508-1599/2101/8787 mở.
