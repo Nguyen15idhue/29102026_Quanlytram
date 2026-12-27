@@ -2396,3 +2396,29 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
   46 phiên relay mở; các job backoff còn lại đúng là nguồn bên thứ ba
   (459/491/493/495/501/502/512...). UFW giữ active; SSH key OK; CMS/port
   80/443/1508-1599/2101/8787 mở.
+
+### Plan 22 — Review tổng thể sau khắc phục UFW (2026-12-27)
+
+- Không phát hiện lỗi code/hệ thống mới cần sửa:
+  - Containers healthy (gnss/server/web/caddy/mysql), restart 0; VPS git
+    `a1276a6` sạch; public `/` 200, `/health` 200 schema 50, Go schema 11
+    `relayDegraded=false`; `/api/alert-prefs` unauth 401.
+  - `corsd` không OOM (24h trước restart không tăng restart; sau khởi động lại
+    RSS ~40 MB sau 13 phút), `store samples failed` = 0 trong 24h, không
+    deadlock/panic; MySQL 0 warning stats trong 24h, `auto_recalc=OFF`;
+    quality_samples mới 35s, 620 mẫu/5 phút; quality_alerts mở 7, tất cả
+    last_seen 0 phút (không còn treo); 3.132 alert mở/24h (giảm từ 9.678).
+  - Relay: 46 streaming, 6 backoff, 1 connecting, 15 disabled, 47 phiên mở;
+    admin alerts 24h 1.905 major + 1 critical (giảm từ 3.652 warning).
+  - Backup cron mới `cors-prod-20261226-191501.sql.gz` (107M, sha OK); dự án
+    dựa vào backup nhà cung cấp VPS theo xác nhận user.
+- Tồn tại phía ngoài/cấu hình cần chủ tài khoản xử lý (không tự đoán sửa):
+  - Station 661/676: TCP timeout tới `103.166.183.250:1509` (host nguồn không
+    phản hồi).
+  - Station 709: mountpoint cấu hình `Omon-CTh` không có trong sourcetable của
+    `123.30.234.58:6089` (TCP OK; sourcetable trả về 10 mountpoint khác) → cần
+    chủ tài khoản cập nhật lại mountpoint nguồn.
+  - 6 relay backoff là lỗi phía đối tác: 459 downstream
+    `rtk.taikhoandodac.vn:12101` từ chối POST/SOURCE; 491/493 upstream
+    `103.56.157.17:6089` EOF; 501/502 downstream onocoy EOF; 512 upstream
+    `18.220.121.113:2333` EOF.
