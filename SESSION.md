@@ -2441,3 +2441,24 @@ cd frontend; npx playwright test tests/station-mountpoint-custom.spec.ts tests/p
     (200 OK) nhưng dùng đồng thời bị giới hạn 1 kết nối/tài khoản. Cần tài
     khoản onocoy hợp lệ riêng cho `NDH_TPNamDinh` (cập nhật downstream
     credential 264).
+
+### Plan 22 — Điều tra timeout Geotex và khôi phục nguồn cũ 3 relay (2026-12-28)
+
+- Điều tra timeout 3 relay sau đổi nguồn Geotex:
+  - 6h gần nhất `123.30.234.58:6089` có 319 timeout/356 phiên; 501/502/506
+    timeout liên tục ~94–275s (idle 90s).
+  - Probe Go dùng đúng `ntrip.Get` + NMEA production trên mount `NamDu`:
+    ổn định 140s/154KB → client Go/NMEA không lỗi.
+  - Trên các mount production `Geotexhp`/`BNLT`/`TPNAMDINH`, caster
+    `123.30.234.58` ngừng phát dữ liệu sau ~5–25s (không đóng TCP, không
+    FIN/RST) kể cả khi đã tạm tắt job, đổi tài khoản, hoặc đổi kiểu NMEA;
+    test `103.56.157.17:6089/GR_KG` cùng client giữ ổn định 300s/335KB.
+  - Kết luận: lỗi phía caster nguồn `123.30.234.58`, không phải Go relay.
+- Khôi phục theo yêu cầu: 3 job về nguồn cũ `rtk.taikhoandodac.vn:1509`,
+  `upstream_ntrip_version=v2`, `ssl=0`, proxy rỗng, dùng lại credential cũ:
+  - `501 NDH_TPNamDinh`: mount `NDH_TPNamDinh`, cred 263, rev 10.
+  - `502 BNH_GiaBinh`: mount `BNH_GiaBinh`, cred 265, rev 7.
+  - `506 HPG_AnDuong`: mount `HPG_AnDuong`, cred 273, rev 19; khôi phục
+    lat/lon GGA cũ `20.8637830,106.6068980` (bị xoá trước đó).
+  - Ghi audit_logs `system_update`; giữ downstream onocoy hiện tại; 3 job
+    `enabled=1`. Kết quả kiểm tra: cả 3 **streaming**.
